@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -15,19 +15,17 @@ class User extends Authenticatable
 
     /**
      * The attributes that are mass assignable.
-     *
-     * @var array<int, string>
      */
     protected $fillable = [
         'name',
         'email',
         'password',
+        'department',
+        'last_login_at',
     ];
 
     /**
      * The attributes that should be hidden for serialization.
-     *
-     * @var array<int, string>
      */
     protected $hidden = [
         'password',
@@ -36,10 +34,58 @@ class User extends Authenticatable
 
     /**
      * The attributes that should be cast.
-     *
-     * @var array<string, string>
      */
     protected $casts = [
         'email_verified_at' => 'datetime',
+        'last_login_at' => 'datetime',
     ];
+
+    /**
+     * Get the user's primary role name.
+     */
+    protected function roleName(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => $this->roles->first()?->name ?? 'Staff'
+        );
+    }
+
+    /**
+     * Get count of beneficiaries registered by this user.
+     */
+    public function getBeneficiaryCountAttribute(): int
+    {
+        return \Spatie\Activitylog\Models\Activity::where('causer_id', $this->id)
+            ->where('causer_type', self::class)
+            ->where('subject_type', \App\Models\Beneficiary::class)
+            ->where('event', 'created')
+            ->count();
+    }
+
+    /**
+     * Get count of assistance logs recorded by this user.
+     */
+    public function getAssistanceCountAttribute(): int
+    {
+        return \Spatie\Activitylog\Models\Activity::where('causer_id', $this->id)
+            ->where('causer_type', self::class)
+            ->where('subject_type', \App\Models\AssistanceLog::class)
+            ->where('event', 'created')
+            ->count();
+    }
+
+    /**
+     * Get user statistics for profile display.
+     */
+    public function getProfileStats(): array
+    {
+        return [
+            'role' => $this->role_name,
+            'department' => $this->department ?? 'Not Set',
+            'last_login' => $this->last_login_at?->format('M d, Y h:i A') ?? 'Never',
+            'beneficiaries_registered' => $this->beneficiary_count,
+            'assistance_recorded' => $this->assistance_count,
+            'member_since' => $this->created_at->format('M d, Y'),
+        ];
+    }
 }

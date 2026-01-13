@@ -1,19 +1,17 @@
 <script setup>
-import Checkbox from '@/Components/Checkbox.vue';
-import GuestLayout from '@/Layouts/GuestLayout.vue';
-import InputError from '@/Components/InputError.vue';
-import InputLabel from '@/Components/InputLabel.vue';
-import PrimaryButton from '@/Components/PrimaryButton.vue';
-import TextInput from '@/Components/TextInput.vue';
+/**
+ * Login.vue - Government Design System Login Page
+ * 
+ * Features:
+ * - Split-screen layout with DSWD branding
+ * - Vuetify 3 form components
+ * - Remember Me and Forgot Password
+ */
 import { Head, Link, useForm } from '@inertiajs/vue3';
 
 defineProps({
-    canResetPassword: {
-        type: Boolean,
-    },
-    status: {
-        type: String,
-    },
+    canResetPassword: Boolean,
+    status: String,
 });
 
 const form = useForm({
@@ -30,65 +28,164 @@ const submit = () => {
 </script>
 
 <template>
-    <GuestLayout>
-        <Head title="Log in" />
+    <Head title="Login - DAMS" />
 
-        <div v-if="status" class="mb-4 font-medium text-sm text-green-600">
-            {{ status }}
-        </div>
+    <v-app>
+        <v-main class="bg-grey-lighten-4">
+            <v-container fluid class="fill-height pa-0">
+                <v-row no-gutters class="fill-height">
+                    <!-- Left Panel: Branding -->
+                    <v-col cols="12" md="7" class="d-none d-md-flex">
+                        <div 
+                            class="d-flex flex-column align-center justify-center w-100 h-100 pa-8"
+                            style="background: linear-gradient(135deg, #1565C0 0%, #0D47A1 100%);"
+                        >
+                            <!-- DSWD Text Branding -->
+                            <h1 
+                                class="text-center mb-0 mt-4"
+                                style="font-size: 4.5rem; font-weight: 900; letter-spacing: 0.15em; line-height: 1; color: #FBC02D; text-shadow: 3px 3px 6px rgba(0,0,0,0.4);"
+                            >
+                                DSWD
+                            </h1>
+                            <p 
+                                class="text-center mb-8"
+                                style="font-size: 0.9rem; font-weight: 500; letter-spacing: 0.05em; color: rgba(255,255,255,0.95);"
+                            >
+                                Department of Social Welfare and Development
+                            </p>
 
-        <form @submit.prevent="submit">
-            <div>
-                <InputLabel for="email" value="Email" />
+                            <!-- Logo -->
+                            <v-img
+                                src="/images/dswd_logo.png"
+                                width="160"
+                                max-width="160"
+                                class="mb-8"
+                                style="filter: drop-shadow(0 4px 6px rgba(0,0,0,0.3));"
+                            ></v-img>
 
-                <TextInput
-                    id="email"
-                    type="email"
-                    class="mt-1 block w-full"
-                    v-model="form.email"
-                    required
-                    autofocus
-                    autocomplete="username"
-                />
+                            <v-divider color="white" class="mb-8 opacity-25" style="width: 120px;"></v-divider>
 
-                <InputError class="mt-2" :message="form.errors.email" />
-            </div>
+                            <!-- System Name -->
+                            <h2 class="text-h4 font-weight-bold text-white text-center mb-2">
+                                DAMS
+                            </h2>
+                            <h3 class="text-subtitle-1 font-weight-medium text-white text-center mb-4" style="opacity: 0.9;">
+                                District Assistance Management System
+                            </h3>
 
-            <div class="mt-4">
-                <InputLabel for="password" value="Password" />
+                            <!-- Office Name -->
+                            <v-chip color="warning" size="large" class="mt-4">
+                                <v-icon start>mdi-map-marker</v-icon>
+                                2nd District Office, Iloilo
+                            </v-chip>
 
-                <TextInput
-                    id="password"
-                    type="password"
-                    class="mt-1 block w-full"
-                    v-model="form.password"
-                    required
-                    autocomplete="current-password"
-                />
+                            <!-- Tagline -->
+                            <p class="text-body-2 text-white text-center mt-8" style="opacity: 0.7; max-width: 350px;">
+                                Streamlining social welfare assistance for beneficiaries of the 2nd Congressional District
+                            </p>
+                        </div>
+                    </v-col>
 
-                <InputError class="mt-2" :message="form.errors.password" />
-            </div>
+                    <!-- Right Panel: Login Form -->
+                    <v-col cols="12" md="5" class="d-flex align-center justify-center">
+                        <v-card 
+                            class="mx-auto pa-8" 
+                            max-width="420" 
+                            width="100%"
+                            elevation="0"
+                            :class="{ 'ma-4': $vuetify.display.smAndDown }"
+                        >
+                            <!-- Mobile Logo -->
+                            <div class="d-flex d-md-none justify-center mb-6">
+                                <v-img
+                                    src="/images/dswd_logo.png"
+                                    width="80"
+                                    max-width="80"
+                                ></v-img>
+                            </div>
 
-            <div class="block mt-4">
-                <label class="flex items-center">
-                    <Checkbox name="remember" v-model:checked="form.remember" />
-                    <span class="ms-2 text-sm text-gray-600">Remember me</span>
-                </label>
-            </div>
+                            <h3 class="text-h5 font-weight-bold text-center mb-1">
+                                Welcome Back
+                            </h3>
+                            <p class="text-body-2 text-grey text-center mb-6">
+                                Sign in to your account to continue
+                            </p>
 
-            <div class="flex items-center justify-end mt-4">
-                <Link
-                    v-if="canResetPassword"
-                    :href="route('password.request')"
-                    class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-                >
-                    Forgot your password?
-                </Link>
+                            <!-- Status Message -->
+                            <v-alert
+                                v-if="status"
+                                type="success"
+                                variant="tonal"
+                                class="mb-4"
+                            >
+                                {{ status }}
+                            </v-alert>
 
-                <PrimaryButton class="ms-4" :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
-                    Log in
-                </PrimaryButton>
-            </div>
-        </form>
-    </GuestLayout>
+                            <v-form @submit.prevent="submit">
+                                <v-text-field
+                                    v-model="form.email"
+                                    label="Email Address"
+                                    type="email"
+                                    variant="outlined"
+                                    prepend-inner-icon="mdi-email"
+                                    :error-messages="form.errors.email"
+                                    autofocus
+                                    required
+                                    class="mb-2"
+                                ></v-text-field>
+
+                                <v-text-field
+                                    v-model="form.password"
+                                    label="Password"
+                                    type="password"
+                                    variant="outlined"
+                                    prepend-inner-icon="mdi-lock"
+                                    :error-messages="form.errors.password"
+                                    required
+                                    class="mb-2"
+                                ></v-text-field>
+
+                                <div class="d-flex align-center justify-space-between mb-4">
+                                    <v-checkbox
+                                        v-model="form.remember"
+                                        label="Remember me"
+                                        density="compact"
+                                        hide-details
+                                    ></v-checkbox>
+
+                                    <Link
+                                        v-if="canResetPassword"
+                                        :href="route('password.request')"
+                                        class="text-primary text-decoration-none text-body-2"
+                                    >
+                                        Forgot password?
+                                    </Link>
+                                </div>
+
+                                <v-btn
+                                    type="submit"
+                                    color="primary"
+                                    size="large"
+                                    block
+                                    :loading="form.processing"
+                                    :disabled="form.processing"
+                                >
+                                    <v-icon start>mdi-login</v-icon>
+                                    Sign In
+                                </v-btn>
+                            </v-form>
+
+                            <!-- Footer -->
+                            <p class="text-body-2 text-grey text-center mt-6">
+                                Don't have an account?
+                                <Link :href="route('register')" class="text-primary text-decoration-none font-weight-medium">
+                                    Register
+                                </Link>
+                            </p>
+                        </v-card>
+                    </v-col>
+                </v-row>
+            </v-container>
+        </v-main>
+    </v-app>
 </template>

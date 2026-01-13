@@ -17,6 +17,7 @@ const navigationItems = [
     { title: 'Beneficiaries', icon: 'mdi-account-group', route: 'beneficiaries.index' },
     { title: 'Import/Export', icon: 'mdi-file-upload', route: 'import.index' },
     { title: 'Activity Logs', icon: 'mdi-history', route: 'activity-logs.index' },
+    { title: 'Profile', icon: 'mdi-account-circle', route: 'profile.show' },
 ];
 
 // Sidebar state
@@ -133,8 +134,8 @@ const safeNavigate = (routeName) => {
                         prepend-icon="mdi-account-circle"
                         :title="user.name"
                         :subtitle="user.email"
-                        :href="route('profile.edit')"
-                        @click.prevent="router.visit(route('profile.edit'))"
+                        :href="route('profile.show')"
+                        @click.prevent="router.visit(route('profile.show'))"
                     ></v-list-item>
                     <v-list-item
                         prepend-icon="mdi-logout"
@@ -176,8 +177,8 @@ const safeNavigate = (routeName) => {
                     <v-list-item
                         prepend-icon="mdi-account"
                         title="Profile"
-                        :href="route('profile.edit')"
-                        @click.prevent="router.visit(route('profile.edit'))"
+                        :href="route('profile.show')"
+                        @click.prevent="router.visit(route('profile.show'))"
                     ></v-list-item>
                     <v-divider></v-divider>
                     <v-list-item

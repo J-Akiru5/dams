@@ -25,9 +25,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 // Authenticated routes
 Route::middleware('auth')->group(function () {
     // Profile management
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
 
     // Beneficiary Management
     Route::resource('beneficiaries', BeneficiaryController::class);
