@@ -1,0 +1,49 @@
+
+  GET|HEAD        / ... 
+  POST            _ignition/execute-solution ignition.executeSolution ΓÇ║ Spatie\LaravelIgnition ΓÇ║ ExΓÇª
+  GET|HEAD        _ignition/health-check ignition.healthCheck ΓÇ║ Spatie\LaravelIgnition ΓÇ║ HeΓÇª
+  POST            _ignition/update-config ignition.updateConfig ΓÇ║ Spatie\LaravelIgnition ΓÇ║ UpΓÇª
+  GET|HEAD        activity-logs activity-ΓÇª
+  GET|HEAD        api/user 
+  GET|HEAD        beneficiaries beneficiaries.index ΓÇ║ BeneficiaryControΓÇª
+  POST            beneficiaries beneficiaries.store ΓÇ║ BeneficiaryControΓÇª
+  POST            beneficiaries/check-duplicates beneficiaries.check-duplicates ΓÇ║ BeneficiarΓÇª
+  GET|HEAD        beneficiaries/create beneficiaries.create ΓÇ║ BeneficiaryΓÇª
+  GET|HEAD        beneficiaries/{beneficiary} beneficiaries.show ΓÇ║ BeΓÇª
+  PUT|PATCH       beneficiaries/{beneficiary} beneficiaries.update ΓÇ║ BeneΓÇª
+  DELETE          beneficiaries/{beneficiary} beneficiaries.destroy ΓÇ║ BenefΓÇª
+  POST            beneficiaries/{beneficiary}/assistance assistance.stΓÇª
+  GET|HEAD        beneficiaries/{beneficiary}/assistance/create assistanΓÇª
+  GET|HEAD        beneficiaries/{beneficiary}/assistance/{assistanceLog} ΓÇª
+  GET|HEAD        beneficiaries/{beneficiary}/certificate beneficiaries.certificateΓÇª
+  GET|HEAD        beneficiaries/{beneficiary}/edit beneficiaries.editΓÇª
+  GET|HEAD        confirm-password password.confirm ΓÇ║ Auth\ConfirmablePasswordCoΓÇª
+  POST            confirm-password Auth\ConfirmablePasswordConΓÇª
+  GET|HEAD        dashboard dasΓÇª
+  POST            email/verification-notification verification.send ΓÇ║ Auth\EmailVerificationΓÇª
+  GET|HEAD        export/beneficiaries export.beneficiaries ΓÇ║ ImportExportΓÇª
+  GET|HEAD        forgot-password password.request ΓÇ║ Auth\PasswordResetLinkContrΓÇª
+  POST            forgot-password password.email ΓÇ║ Auth\PasswordResetLinkContΓÇª
+  GET|HEAD        import import.index ΓÇ║ ImportExportController@showImpΓÇª
+  POST            import import.process ΓÇ║ ImportExportController@impΓÇª
+  GET|HEAD        import/errors import.errors ΓÇ║ ImportExportController@downΓÇª
+  GET|HEAD        import/template import.template ΓÇ║ ImportExportController@downΓÇª
+  GET|HEAD        login login ΓÇ║ Auth\AuthenticatedSessionController@creaΓÇª
+  POST            login Auth\AuthenticatedSessionController@stoΓÇª
+  POST            logout logout ΓÇ║ Auth\AuthenticatedSessionController@destΓÇª
+  PUT             password password.update ΓÇ║ Auth\PasswordController@uΓÇª
+  GET|HEAD        profile profile.edit ΓÇ║ ProfileController@ΓÇª
+  PATCH           profile profile.update ΓÇ║ ProfileController@upΓÇª
+  DELETE          profile profile.destroy ΓÇ║ ProfileController@desΓÇª
+  GET|HEAD        register register ΓÇ║ Auth\RegisteredUserController@cΓÇª
+  POST            register Auth\RegisteredUserController@ΓÇª
+  GET|HEAD        reports reports.index ΓÇ║ ReportController@iΓÇª
+  GET|HEAD        reports/export reports.export ΓÇ║ ReportControΓÇª
+  POST            reset-password password.store ΓÇ║ Auth\NewPasswordContrΓÇª
+  GET|HEAD        reset-password/{token} password.reset ΓÇ║ Auth\NewPasswoΓÇª
+  GET|HEAD        sanctum/csrf-cookie sanctum.csrf-cookie ΓÇ║ Laravel\Sanctum ΓÇ║ CsrfCookiΓÇª
+  GET|HEAD        verify-email verification.notice ΓÇ║ Auth\EmailVerificationPromptCΓÇª
+  GET|HEAD        verify-email/{id}/{hash} verification.verify ΓÇ║ Auth\ΓÇª
+
+    Showing [45] routes
+

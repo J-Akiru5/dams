@@ -1,0 +1,77 @@
+# DAMS - Laravel 11 Coding Standards
+
+Supplementary rules for Laravel 11 minimal structure.
+
+---
+
+## Laravel 11 Structure Changes
+
+### No Kernel Files
+| Laravel 10 | Laravel 11 |
+|------------|------------|
+| `app/Http/Kernel.php` | ❌ Removed |
+| `app/Console/Kernel.php` | ❌ Removed |
+
+All middleware registered in `bootstrap/app.php`:
+
+```php
+->withMiddleware(function (Middleware $middleware) {
+    $middleware->web(append: [
+        HandleInertiaRequests::class,
+    ]);
+})
+```
+
+### Routing
+- Default: Single `routes/web.php`
+- No `routes/api.php` (not needed for Inertia)
+
+### Database
+- **Default is SQLite** - always override in `.env`:
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=dams
+DB_USERNAME=root
+DB_PASSWORD=
+```
+
+---
+
+## Scaffolding Commands
+
+```bash
+# Create Laravel 11 project
+composer create-project laravel/laravel . --prefer-dist
+
+# Install Breeze (Vue + Inertia + TypeScript)
+composer require laravel/breeze --dev
+php artisan breeze:install vue --typescript
+
+# Install dependencies
+composer require spatie/laravel-permission spatie/laravel-activitylog
+composer require maatwebsite/excel barryvdh/laravel-dompdf
+
+# Frontend
+npm install vuetify @mdi/font
+
+# Publish Spatie
+php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider"
+php artisan vendor:publish --provider="Spatie\Activitylog\ActivitylogServiceProvider" --tag="activitylog-migrations"
+
+# Migrate & Seed
+php artisan migrate --seed
+```
+
+---
+
+## Package Compatibility (Verified)
+
+| Package | Laravel 11 Support |
+|---------|-------------------|
+| `laravel/breeze` | ✅ Full |
+| `spatie/laravel-permission` | ✅ v6.x |
+| `spatie/laravel-activitylog` | ✅ v4.x |
+| `maatwebsite/excel` | ✅ v3.x |
+| `barryvdh/laravel-dompdf` | ✅ v2.x |
