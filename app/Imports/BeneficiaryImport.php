@@ -3,25 +3,29 @@
 namespace App\Imports;
 
 use App\Models\Beneficiary;
+use App\Services\EligibilityService;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
-use Maatwebsite\Excel\Concerns\WithBatchInserts;
 use Maatwebsite\Excel\Concerns\SkipsOnFailure;
 use Maatwebsite\Excel\Concerns\SkipsFailures;
-use Maatwebsite\Excel\Validators\Failure;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
+use Spatie\Activitylog\Facades\CauserResolver;
 
 /**
  * BeneficiaryImport
  * 
  * Handles batch import of beneficiaries from Excel files.
- * Implements chunking for memory efficiency (50,000+ rows support).
- * Uses SkipsOnFailure to continue importing valid rows while collecting errors.
+ * Supports:
+ * - Preview mode (dry run) to validate without importing
+ * - Duplicate detection with existing record details
+ * - Separate tracking of new records, duplicates, and errors
+ * - Post-import eligibility calculation
  */
-class BeneficiaryImport implements ToCollection, WithHeadingRow, WithChunkReading, WithBatchInserts, SkipsOnFailure
+class BeneficiaryImport implements ToCollection, WithHeadingRow, WithChunkReading, SkipsOnFailure
 {
     use SkipsFailures;
 
@@ -34,19 +38,66 @@ class BeneficiaryImport implements ToCollection, WithHeadingRow, WithChunkReadin
     ];
 
     /**
-     * Track imported count
+     * Preview mode - don't actually import
      */
+    protected bool $previewMode = false;
+
+    /**
+     * Track results
+     */
+    protected array $newRecords = [];
+    protected array $duplicates = [];
+    protected array $errors = [];
+    protected array $importedIds = [];
     protected int $importedCount = 0;
 
     /**
-     * Track skipped count
+     * Rows to force import (after duplicate review)
      */
-    protected int $skippedCount = 0;
+    protected array $forceImportRows = [];
 
     /**
-     * Custom failures with row data
+     * Action for each duplicate row (skip, update, import)
      */
-    protected array $customFailures = [];
+    protected array $duplicateActions = [];
+
+    /**
+     * Captured user for activity logging
+     */
+    protected ?\App\Models\User $causer = null;
+
+    public function __construct(bool $previewMode = false)
+    {
+        $this->previewMode = $previewMode;
+        
+        // Capture the authenticated user at construction time
+        // This ensures activity logs have a causer even during batch imports
+        $this->causer = Auth::user();
+        
+        // Set the global causer resolver for Spatie Activitylog
+        // This ensures all model events during import will have the correct causer
+        if ($this->causer) {
+            CauserResolver::setCauser($this->causer);
+        }
+    }
+
+    /**
+     * Set rows to force import after review
+     */
+    public function setForceImportRows(array $rows): self
+    {
+        $this->forceImportRows = $rows;
+        return $this;
+    }
+
+    /**
+     * Set duplicate actions (row => action)
+     */
+    public function setDuplicateActions(array $actions): self
+    {
+        $this->duplicateActions = $actions;
+        return $this;
+    }
 
     /**
      * Process each chunk of rows
@@ -68,40 +119,109 @@ class BeneficiaryImport implements ToCollection, WithHeadingRow, WithChunkReadin
             $validator = Validator::make($data, $this->rules(), $this->messages());
 
             if ($validator->fails()) {
-                $this->customFailures[] = [
+                $this->errors[] = [
                     'row' => $rowNumber,
-                    'data' => $row->toArray(),
+                    'data' => $this->formatRowForDisplay($row),
                     'errors' => $validator->errors()->all(),
+                    'type' => 'validation_error',
                 ];
-                $this->skippedCount++;
                 continue;
             }
 
             // Check for duplicates
-            $duplicate = $this->checkDuplicate($data);
-            if ($duplicate) {
-                $this->customFailures[] = [
+            $existingBeneficiary = $this->checkDuplicate($data);
+            
+            if ($existingBeneficiary) {
+                // Get eligibility for existing record
+                $eligibilityService = app(EligibilityService::class);
+                $eligibility = $eligibilityService->check($existingBeneficiary);
+
+                $duplicateInfo = [
                     'row' => $rowNumber,
-                    'data' => $row->toArray(),
-                    'errors' => ["Duplicate: Matches existing record #{$duplicate->id} ({$duplicate->full_name})"],
+                    'data' => $this->formatRowForDisplay($row),
+                    'existing' => [
+                        'id' => $existingBeneficiary->id,
+                        'full_name' => $existingBeneficiary->full_name,
+                        'municipality' => $existingBeneficiary->municipality,
+                        'registered_at' => $existingBeneficiary->created_at->format('M d, Y'),
+                        'eligibility_status' => $eligibility->status,
+                        'last_availment' => $existingBeneficiary->assistanceLogs()
+                            ->latest('availment_date')
+                            ->first()?->availment_date?->format('M d, Y') ?? 'Never',
+                    ],
+                    'type' => 'duplicate',
                 ];
-                $this->skippedCount++;
+
+                // Check if user specified action for this row
+                $action = $this->duplicateActions[$rowNumber] ?? null;
+
+                if ($action === 'update') {
+                    // Update existing record
+                    if (!$this->previewMode) {
+                        $existingBeneficiary->update($data);
+                        $this->importedIds[] = $existingBeneficiary->id;
+                        $this->importedCount++;
+                    }
+                    $duplicateInfo['resolved'] = 'updated';
+                } elseif ($action === 'import') {
+                    // Import as new record (force)
+                    if (!$this->previewMode) {
+                        $beneficiary = Beneficiary::create($data);
+                        $this->importedIds[] = $beneficiary->id;
+                        $this->importedCount++;
+                    }
+                    $duplicateInfo['resolved'] = 'imported_as_new';
+                } else {
+                    // Add to duplicates for review (or skip if action is 'skip')
+                    $this->duplicates[] = $duplicateInfo;
+                }
                 continue;
             }
 
-            // Create beneficiary
-            try {
-                Beneficiary::create($data);
-                $this->importedCount++;
-            } catch (\Exception $e) {
-                $this->customFailures[] = [
+            // New record
+            if ($this->previewMode) {
+                $this->newRecords[] = [
                     'row' => $rowNumber,
-                    'data' => $row->toArray(),
-                    'errors' => ["Database Error: " . $e->getMessage()],
+                    'data' => $this->formatRowForDisplay($row),
+                    'type' => 'new',
                 ];
-                $this->skippedCount++;
+            } else {
+                // Actually create
+                try {
+                    $beneficiary = Beneficiary::create($data);
+                    $this->importedIds[] = $beneficiary->id;
+                    $this->importedCount++;
+                    $this->newRecords[] = [
+                        'row' => $rowNumber,
+                        'data' => $this->formatRowForDisplay($row),
+                        'type' => 'imported',
+                    ];
+                } catch (\Exception $e) {
+                    $this->errors[] = [
+                        'row' => $rowNumber,
+                        'data' => $this->formatRowForDisplay($row),
+                        'errors' => ["Database Error: " . $e->getMessage()],
+                        'type' => 'database_error',
+                    ];
+                }
             }
         }
+    }
+
+    /**
+     * Format row for display in frontend
+     */
+    protected function formatRowForDisplay(Collection $row): array
+    {
+        return [
+            'last_name' => $row['last_name'] ?? $row['surname'] ?? '',
+            'first_name' => $row['first_name'] ?? $row['firstname'] ?? '',
+            'middle_name' => $row['middle_name'] ?? '',
+            'birthdate' => $row['birthdate'] ?? '',
+            'sex' => $row['sex'] ?? '',
+            'municipality' => $row['municipality'] ?? '',
+            'barangay' => $row['barangay'] ?? '',
+        ];
     }
 
     /**
@@ -123,27 +243,17 @@ class BeneficiaryImport implements ToCollection, WithHeadingRow, WithChunkReadin
         ];
     }
 
-    /**
-     * Clean and uppercase string
-     */
+    // ... Helper methods remain the same ...
+
     protected function cleanString(?string $value): ?string
     {
-        if (empty($value)) {
-            return null;
-        }
+        if (empty($value)) return null;
         return strtoupper(trim($value));
     }
 
-    /**
-     * Parse date from various formats
-     */
     protected function parseDate($value): ?string
     {
-        if (empty($value)) {
-            return null;
-        }
-
-        // If it's a numeric Excel timestamp
+        if (empty($value)) return null;
         if (is_numeric($value)) {
             try {
                 return Date::excelToDateTimeObject($value)->format('Y-m-d');
@@ -151,98 +261,50 @@ class BeneficiaryImport implements ToCollection, WithHeadingRow, WithChunkReadin
                 return null;
             }
         }
-
-        // Try to parse string date
         $timestamp = strtotime($value);
-        if ($timestamp !== false) {
-            return date('Y-m-d', $timestamp);
-        }
-
-        return null;
+        return $timestamp !== false ? date('Y-m-d', $timestamp) : null;
     }
 
-    /**
-     * Parse sex/gender field
-     */
     protected function parseSex(?string $value): ?string
     {
         $value = strtoupper(trim($value ?? ''));
-        
-        if (in_array($value, ['M', 'MALE', 'LALAKI'])) {
-            return 'MALE';
-        }
-        if (in_array($value, ['F', 'FEMALE', 'BABAE'])) {
-            return 'FEMALE';
-        }
-        
+        if (in_array($value, ['M', 'MALE', 'LALAKI'])) return 'MALE';
+        if (in_array($value, ['F', 'FEMALE', 'BABAE'])) return 'FEMALE';
         return null;
     }
 
-    /**
-     * Parse municipality with validation
-     */
     protected function parseMunicipality(?string $value): ?string
     {
         $value = strtoupper(trim($value ?? ''));
-        
-        if (in_array($value, $this->validMunicipalities)) {
-            return $value;
-        }
-        
-        // Map common variations
+        if (in_array($value, $this->validMunicipalities)) return $value;
         $mappings = [
             'STA. BARBARA' => 'SANTA BARBARA',
             'STA BARBARA' => 'SANTA BARBARA',
             'N. LUCENA' => 'NEW LUCENA',
         ];
-        
-        if (isset($mappings[$value])) {
-            return $mappings[$value];
-        }
-        
-        // If not in district, mark as OTHER
-        return 'OTHER';
+        return $mappings[$value] ?? 'OTHER';
     }
 
-    /**
-     * Parse and normalize contact number
-     */
     protected function parseContactNumber(?string $value): ?string
     {
-        if (empty($value)) {
-            return null;
-        }
-
-        // Strip all non-numeric characters
+        if (empty($value)) return null;
         $cleaned = preg_replace('/[^0-9]/', '', $value);
-
-        // Handle +63 prefix
         if (str_starts_with($cleaned, '63') && strlen($cleaned) === 12) {
             $cleaned = '0' . substr($cleaned, 2);
         }
-
-        // Validate 11 digits starting with 09
         if (strlen($cleaned) === 11 && str_starts_with($cleaned, '09')) {
             return $cleaned;
         }
-
         return null;
     }
 
-    /**
-     * Check if row is empty
-     */
     protected function isEmptyRow(Collection $row): bool
     {
         $lastName = $row['last_name'] ?? $row['surname'] ?? '';
         $firstName = $row['first_name'] ?? $row['firstname'] ?? '';
-        
         return empty(trim($lastName)) && empty(trim($firstName));
     }
 
-    /**
-     * Check for duplicate beneficiary
-     */
     protected function checkDuplicate(array $data): ?Beneficiary
     {
         return Beneficiary::where('last_name', $data['last_name'])
@@ -251,9 +313,6 @@ class BeneficiaryImport implements ToCollection, WithHeadingRow, WithChunkReadin
             ->first();
     }
 
-    /**
-     * Validation rules
-     */
     public function rules(): array
     {
         return [
@@ -266,9 +325,6 @@ class BeneficiaryImport implements ToCollection, WithHeadingRow, WithChunkReadin
         ];
     }
 
-    /**
-     * Custom validation messages
-     */
     public function messages(): array
     {
         return [
@@ -283,31 +339,36 @@ class BeneficiaryImport implements ToCollection, WithHeadingRow, WithChunkReadin
         ];
     }
 
-    /**
-     * Chunk size for memory efficiency
-     */
     public function chunkSize(): int
     {
         return 1000;
     }
 
     /**
-     * Batch insert size
+     * Get preview results (for dry run)
      */
-    public function batchSize(): int
+    public function getPreviewResults(): array
     {
-        return 500;
+        return [
+            'new_count' => count($this->newRecords),
+            'duplicate_count' => count($this->duplicates),
+            'error_count' => count($this->errors),
+            'new_records' => $this->newRecords,
+            'duplicates' => $this->duplicates,
+            'errors' => $this->errors,
+        ];
     }
 
     /**
-     * Get import statistics
+     * Get import statistics (for actual import)
      */
     public function getStats(): array
     {
         return [
             'imported' => $this->importedCount,
-            'skipped' => $this->skippedCount,
-            'failures' => $this->customFailures,
+            'skipped' => count($this->duplicates),
+            'failures' => $this->errors,
+            'imported_ids' => $this->importedIds,
         ];
     }
 
@@ -316,6 +377,6 @@ class BeneficiaryImport implements ToCollection, WithHeadingRow, WithChunkReadin
      */
     public function getCustomFailures(): array
     {
-        return $this->customFailures;
+        return $this->errors;
     }
 }

@@ -3,56 +3,104 @@
 namespace App\Exports;
 
 use App\Models\Beneficiary;
-use Maatwebsite\Excel\Concerns\FromQuery;
+use App\Services\EligibilityService;
+use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use Illuminate\Support\Collection;
 
 /**
- * BeneficiaryExport
+ * BeneficiaryExport - Main Sheet
  * 
- * Exports beneficiary data to Excel for reporting and backup.
+ * Exports beneficiary data with advanced filtering and calculated columns.
  */
-class BeneficiaryExport implements FromQuery, WithHeadings, WithMapping, WithStyles, ShouldAutoSize
+class BeneficiaryExport implements FromCollection, WithHeadings, WithMapping, WithStyles, ShouldAutoSize, WithTitle
 {
-    protected ?string $municipality;
-    protected ?string $search;
+    protected ?array $filters;
+    protected EligibilityService $eligibilityService;
+    protected array $eligibilityCache = [];
 
-    public function __construct(?string $municipality = null, ?string $search = null)
+    public function __construct(?array $filters = null)
     {
-        $this->municipality = $municipality;
-        $this->search = $search;
+        $this->filters = $filters ?? [];
+        $this->eligibilityService = app(EligibilityService::class);
     }
 
     /**
-     * Build query for export
+     * Get collection of beneficiaries with filters applied
      */
-    public function query()
+    public function collection(): Collection
     {
-        $query = Beneficiary::query();
+        $query = Beneficiary::with(['assistanceLogs' => function ($q) {
+            $q->latest('availment_date')->limit(1);
+        }]);
 
-        if ($this->municipality) {
-            $query->where('municipality', $this->municipality);
+        // Filter: Municipality (multiple)
+        if (!empty($this->filters['municipalities'])) {
+            $query->whereIn('municipality', $this->filters['municipalities']);
         }
 
-        if ($this->search) {
-            $search = strtoupper($this->search);
-            $query->where(function ($q) use ($search) {
-                $q->where('last_name', 'like', "%{$search}%")
-                  ->orWhere('first_name', 'like', "%{$search}%");
+        // Filter: Sex
+        if (!empty($this->filters['sex'])) {
+            $query->whereIn('sex', $this->filters['sex']);
+        }
+
+        // Filter: Age Range
+        if (!empty($this->filters['age_min'])) {
+            $maxBirthdate = now()->subYears((int) $this->filters['age_min'])->format('Y-m-d');
+            $query->where('birthdate', '<=', $maxBirthdate);
+        }
+        if (!empty($this->filters['age_max'])) {
+            $minBirthdate = now()->subYears((int) $this->filters['age_max'] + 1)->addDay()->format('Y-m-d');
+            $query->where('birthdate', '>=', $minBirthdate);
+        }
+
+        // Filter: Registration Date Range
+        if (!empty($this->filters['registered_from'])) {
+            $query->whereDate('created_at', '>=', $this->filters['registered_from']);
+        }
+        if (!empty($this->filters['registered_to'])) {
+            $query->whereDate('created_at', '<=', $this->filters['registered_to']);
+        }
+
+        // Filter: Assistance Type (beneficiaries who received this type)
+        if (!empty($this->filters['assistance_types'])) {
+            $query->whereHas('assistanceLogs', function ($q) {
+                $q->whereIn('assistance_type', $this->filters['assistance_types']);
             });
         }
 
-        return $query->orderBy('last_name')->orderBy('first_name');
+        $beneficiaries = $query->orderBy('last_name')->orderBy('first_name')->get();
+
+        // Pre-calculate eligibility for performance
+        foreach ($beneficiaries as $beneficiary) {
+            $this->eligibilityCache[$beneficiary->id] = $this->eligibilityService->check($beneficiary);
+        }
+
+        // Filter: Eligibility Status (post-query since it's calculated)
+        if (!empty($this->filters['eligibility'])) {
+            $eligibilityFilters = $this->filters['eligibility'];
+            $beneficiaries = $beneficiaries->filter(function ($beneficiary) use ($eligibilityFilters) {
+                $status = $this->eligibilityCache[$beneficiary->id]->status;
+                return in_array($status, $eligibilityFilters);
+            });
+        }
+
+        return $beneficiaries;
     }
 
     /**
-     * Map each row
+     * Map each row with calculated columns
      */
     public function map($beneficiary): array
     {
+        $eligibility = $this->eligibilityCache[$beneficiary->id] ?? $this->eligibilityService->check($beneficiary);
+        $lastLog = $beneficiary->assistanceLogs->first();
+
         return [
             $beneficiary->id,
             $beneficiary->last_name,
@@ -60,12 +108,19 @@ class BeneficiaryExport implements FromQuery, WithHeadings, WithMapping, WithSty
             $beneficiary->middle_name,
             $beneficiary->suffix,
             $beneficiary->birthdate->format('Y-m-d'),
+            $beneficiary->birthdate->age,
             $beneficiary->sex,
             $beneficiary->barangay,
-            $beneficiary->municipality,
-            $beneficiary->municipality_other,
+            $beneficiary->municipality === 'OTHER' ? $beneficiary->municipality_other : $beneficiary->municipality,
             $beneficiary->contact_number,
-            $beneficiary->created_at->format('Y-m-d H:i'),
+            $beneficiary->created_at->format('Y-m-d'),
+            // Calculated columns
+            $eligibility->status,
+            $eligibility->daysRemaining ?? 'N/A',
+            $eligibility->refreshDate?->format('Y-m-d') ?? 'N/A',
+            $lastLog?->availment_date?->format('Y-m-d') ?? 'Never',
+            $lastLog?->assistance_type ?? 'N/A',
+            $lastLog?->amount ?? 0,
         ];
     }
 
@@ -81,12 +136,19 @@ class BeneficiaryExport implements FromQuery, WithHeadings, WithMapping, WithSty
             'MIDDLE NAME',
             'SUFFIX',
             'BIRTHDATE',
+            'AGE',
             'SEX',
             'BARANGAY',
             'MUNICIPALITY',
-            'MUNICIPALITY (OTHER)',
             'CONTACT NUMBER',
             'REGISTERED DATE',
+            // Calculated columns
+            'ELIGIBILITY STATUS',
+            'DAYS UNTIL ELIGIBLE',
+            'ELIGIBILITY REFRESH DATE',
+            'LAST AVAILMENT DATE',
+            'LAST ASSISTANCE TYPE',
+            'LAST AMOUNT',
         ];
     }
 
@@ -100,9 +162,26 @@ class BeneficiaryExport implements FromQuery, WithHeadings, WithMapping, WithSty
                 'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
                 'fill' => [
                     'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
-                    'startColor' => ['rgb' => '1976D2'], // Primary blue
+                    'startColor' => ['rgb' => '1976D2'],
                 ],
             ],
         ];
+    }
+
+    /**
+     * Sheet title
+     */
+    public function title(): string
+    {
+        return 'All Beneficiaries';
+    }
+
+    /**
+     * Get count of filtered records (for preview)
+     */
+    public static function getFilteredCount(?array $filters = null): int
+    {
+        $export = new self($filters);
+        return $export->collection()->count();
     }
 }

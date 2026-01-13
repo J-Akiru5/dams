@@ -49,9 +49,15 @@ Route::middleware('auth')->group(function () {
     // Import/Export
     Route::get('/import', [\App\Http\Controllers\ImportExportController::class, 'showImport'])->name('import.index');
     Route::post('/import', [\App\Http\Controllers\ImportExportController::class, 'import'])->name('import.process');
+    Route::post('/import/preview', [\App\Http\Controllers\ImportExportController::class, 'previewImport'])->name('import.preview');
+    Route::post('/import/resolve', [\App\Http\Controllers\ImportExportController::class, 'resolveImport'])->name('import.resolve');
     Route::get('/import/template', [\App\Http\Controllers\ImportExportController::class, 'downloadTemplate'])->name('import.template');
     Route::get('/import/errors', [\App\Http\Controllers\ImportExportController::class, 'downloadErrors'])->name('import.errors');
+    
+    // Export with filters
+    Route::post('/export/preview', [\App\Http\Controllers\ImportExportController::class, 'previewExport'])->name('export.preview');
     Route::get('/export/beneficiaries', [\App\Http\Controllers\ImportExportController::class, 'export'])->name('export.beneficiaries');
+    Route::get('/export/beneficiaries/single', [\App\Http\Controllers\ImportExportController::class, 'exportSingle'])->name('export.beneficiaries.single');
 
     // Activity Logs
     Route::get('/activity-logs', function () {
