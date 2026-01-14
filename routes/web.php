@@ -22,8 +22,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/dashboard/export', [DashboardController::class, 'export'])->name('dashboard.export');
 });
 
-// Authenticated routes
-Route::middleware('auth')->group(function () {
+// Authenticated routes (requires active account)
+Route::middleware(['auth', 'user.active'])->group(function () {
     // Profile management
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -67,6 +67,16 @@ Route::middleware('auth')->group(function () {
                 ->paginate(50),
         ]);
     })->name('activity-logs.index');
+});
+
+// User Management (Admin only) - separate route group
+Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
+    Route::get('/users', [\App\Http\Controllers\UserController::class, 'index'])->name('users.index');
+    Route::patch('/users/{user}', [\App\Http\Controllers\UserController::class, 'update'])->name('users.update');
+    Route::delete('/users/{user}', [\App\Http\Controllers\UserController::class, 'destroy'])->name('users.destroy');
+    Route::post('/users/{user}/toggle-active', [\App\Http\Controllers\UserController::class, 'toggleActive'])->name('users.toggle-active');
+    Route::post('/users/{user}/reset-password', [\App\Http\Controllers\UserController::class, 'resetPassword'])->name('users.reset-password');
+    Route::post('/users/{user}/restore', [\App\Http\Controllers\UserController::class, 'restore'])->name('users.restore');
 });
 
 require __DIR__.'/auth.php';

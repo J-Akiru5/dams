@@ -94,7 +94,7 @@ return [
         'users' => [
             'provider' => 'users',
             'table' => 'password_reset_tokens',
-            'expire' => 60,
+            'expire' => 10, // Token expires after 10 minutes
             'throttle' => 60,
         ],
     ],

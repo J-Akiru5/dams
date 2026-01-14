@@ -11,14 +11,24 @@
 import { ref, computed, watch } from 'vue';
 import { Link, usePage, router } from '@inertiajs/vue3';
 
-// Navigation items
-const navigationItems = [
+// Get page props
+const page = usePage();
+
+// All navigation items - some are admin-only
+const allNavigationItems = [
     { title: 'Dashboard', icon: 'mdi-view-dashboard', route: 'dashboard' },
     { title: 'Beneficiaries', icon: 'mdi-account-group', route: 'beneficiaries.index' },
     { title: 'Import/Export', icon: 'mdi-file-upload', route: 'import.index' },
+    { title: 'User Management', icon: 'mdi-account-cog', route: 'users.index', adminOnly: true },
     { title: 'Activity Logs', icon: 'mdi-history', route: 'activity-logs.index' },
     { title: 'Profile', icon: 'mdi-account-circle', route: 'profile.show' },
 ];
+
+// Filter navigation based on user role
+const navigationItems = computed(() => {
+    const userRole = page.props.auth?.user?.roles?.[0]?.name || 'staff';
+    return allNavigationItems.filter(item => !item.adminOnly || userRole === 'admin');
+});
 
 // Sidebar state
 const drawer = ref(true);
@@ -28,9 +38,6 @@ const rail = ref(false);
 const snackbar = ref(false);
 const snackbarMessage = ref('');
 const snackbarColor = ref('success');
-
-// Get page props
-const page = usePage();
 
 // Watch for flash messages
 const flash = computed(() => page.props.flash || {});
